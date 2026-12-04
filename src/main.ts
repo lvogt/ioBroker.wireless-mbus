@@ -28,6 +28,7 @@ import AesKeys from './lib/AesKeys';
 import BlockList from './lib/BlockList';
 import AdminMessages from './lib/AdminMessages';
 import { buildHandlers } from './lib/ManufacturerSpecific';
+import { registerUsedResource } from './lib/usedResources';
 import type SerialDevice from './lib/receiver/SerialDevice';
 import type TcpReceiver from './lib/receiver/TcpReceiver';
 import type { LegacyResult, ManufacturerSpecificDataRecordHandler, ParserResultVerbose } from 'wireless-mbus-parser';
@@ -330,6 +331,7 @@ class WirelessMbus extends utils.Adapter {
 
             await this.receiver?.init();
             await this.setConnected(true);
+            this.reportUsedResource(receiverInfo, options);
             this.reconnectDelay = INITIAL_RECONNECT_DELAY;
             this.reconnectAttempts = 0;
         } catch (error) {
@@ -337,6 +339,24 @@ class WirelessMbus extends utils.Adapter {
             await this.setConnected(false);
             await this.closeReceiver();
             this.scheduleReconnect();
+        }
+    }
+
+    /**
+     * Report the port the receiver occupies to js-controller 8, which warns when
+     * it is used twice. A tcp:// address is a connection to a remote receiver
+     * and occupies nothing on this host.
+     */
+    reportUsedResource(receiverInfo: ReceiverRegistryEntry, options: SerialDeviceOptions): void {
+        if (receiverInfo.js === 'TcpReceiver.js') {
+            // the receiver for testing listens on a local TCP port
+            void registerUsedResource(this, 'tcpPort', { port: Number(options.path), bind: '127.0.0.1' });
+        } else if (!options.isTcp && options.path) {
+            void registerUsedResource(
+                this,
+                'serialPort',
+                options.baudRate ? { port: options.path, baudRate: options.baudRate } : { port: options.path },
+            );
         }
     }
 
