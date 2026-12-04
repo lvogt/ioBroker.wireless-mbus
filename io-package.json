@@ -253,6 +253,7 @@
     "readme": "https://github.com/lvogt/ioBroker.wireless-mbus/blob/master/README.md",
     "loglevel": "info",
     "mode": "daemon",
+    "declareUsedResources": true,
     "type": "energy",
     "compact": true,
     "connectionType": "local",
