@@ -211,6 +211,7 @@ battery life of a PRIOS meter is reported in months rather than in years.
 ### **WORK IN PROGRESS**
 * (ChL) Update wireless-mbus-parser to 1.7.0
 * (ChL) The "Manufacturer specific data" tab loads the descriptions the parser ships into the editor, instead of an example of a meter that does not exist
+* (@GermanBluefox) The used serial port is reported to js-controller 8, which warns when a serial port is used twice
 
 ### 0.14.1 (2026-10-21)
 * (ChL) Fix the CUL receiver leaving the LQI at the end of every telegram: culfw appends the LQI and the RSSI, but only the RSSI was taken off. Telegrams of frame type B then failed with "Telegram data is too short!" and the meter was blocked after 10 of them (#325)
