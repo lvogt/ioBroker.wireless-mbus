@@ -32,6 +32,7 @@ var import_AesKeys = __toESM(require("./lib/AesKeys"));
 var import_BlockList = __toESM(require("./lib/BlockList"));
 var import_AdminMessages = __toESM(require("./lib/AdminMessages"));
 var import_ManufacturerSpecific = require("./lib/ManufacturerSpecific");
+var import_usedResources = require("./lib/usedResources");
 process.setSourceMapsEnabled(true);
 const EXPECTED_PARSER_ERRORS = ["DATA_RECORD_CACHE_MISSING"];
 const CI_COMPACT_FRAME = 121;
@@ -253,6 +254,7 @@ class WirelessMbus extends utils.Adapter {
       this.log.debug(`Created device of type: ${receiverInfo.name}`);
       await ((_a = this.receiver) == null ? void 0 : _a.init());
       await this.setConnected(true);
+      this.reportUsedResource(receiverInfo, options);
       this.reconnectDelay = INITIAL_RECONNECT_DELAY;
       this.reconnectAttempts = 0;
     } catch (error) {
@@ -260,6 +262,22 @@ class WirelessMbus extends utils.Adapter {
       await this.setConnected(false);
       await this.closeReceiver();
       this.scheduleReconnect();
+    }
+  }
+  /**
+   * Report the port the receiver occupies to js-controller 8, which warns when
+   * it is used twice. A tcp:// address is a connection to a remote receiver
+   * and occupies nothing on this host.
+   */
+  reportUsedResource(receiverInfo, options) {
+    if (receiverInfo.js === "TcpReceiver.js") {
+      void (0, import_usedResources.registerUsedResource)(this, "tcpPort", { port: Number(options.path), bind: "127.0.0.1" });
+    } else if (!options.isTcp && options.path) {
+      void (0, import_usedResources.registerUsedResource)(
+        this,
+        "serialPort",
+        options.baudRate ? { port: options.path, baudRate: options.baudRate } : { port: options.path }
+      );
     }
   }
   /**
