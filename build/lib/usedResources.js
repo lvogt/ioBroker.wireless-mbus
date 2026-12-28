@@ -23,15 +23,14 @@ __export(usedResources_exports, {
 module.exports = __toCommonJS(usedResources_exports);
 const USED_RESOURCES_FEATURE = "CONTROLLER_USED_RESOURCES";
 async function registerUsedResource(adapter, type, data) {
-  const { registerUsedResource: register, supportsFeature } = adapter;
-  if (typeof register !== "function" || typeof supportsFeature !== "function" || !supportsFeature.call(adapter, USED_RESOURCES_FEATURE)) {
+  if (typeof adapter.registerUsedResource !== "function" || !adapter.supportsFeature?.(USED_RESOURCES_FEATURE)) {
     return false;
   }
   try {
-    await register.call(adapter, type, data);
+    await adapter.registerUsedResource(type, data);
     return true;
   } catch (error) {
-    adapter.log.warn(
+    adapter.log.debug(
       `Cannot report the used ${type} ${JSON.stringify(data)} to js-controller: ${error.message}`
     );
     return false;
