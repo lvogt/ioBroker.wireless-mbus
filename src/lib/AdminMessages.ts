@@ -15,7 +15,7 @@
 import { SerialPort } from 'serialport';
 import { WirelessMbusParser, guessDeviceId } from 'wireless-mbus-parser';
 import { listReceivers, getReceiver } from './receiver/index';
-import { buildHandlers, readDescriptions, EXAMPLE_DESCRIPTION } from './ManufacturerSpecific';
+import { buildHandlers, readDescriptions, addBuiltInDescriptions } from './ManufacturerSpecific';
 import type AesKeys from './AesKeys';
 import type TelegramVariants from './TelegramVariants';
 import type { IgnoredVariantRow } from './TelegramVariants';
@@ -182,26 +182,33 @@ class AdminMessages {
     }
 
     /**
-     * Hand the editor an example description, for somebody who has nothing to
-     * start from - but never over a description somebody wrote, not even a
-     * broken one: what is in the editor may be half typed.
+     * Put the descriptions the parser ships into the editor, so that they can
+     * be read, changed and extended - but never over a description somebody
+     * wrote, and not at all while the editor holds something that cannot be
+     * read: what is in it may be half typed.
      *
      * @param [message] the descriptions of the open form
      */
-    exampleManufacturerSpecific(message?: DescriptionsMessage): SendToAnswer {
+    loadBuiltInManufacturerSpecific(message?: DescriptionsMessage): SendToAnswer {
         const configured =
             message && 'descriptions' in message ? message.descriptions : this.adapter.config.manufacturerSpecific;
         const { descriptions, error } = readDescriptions(configured);
 
-        if (error || Object.keys(descriptions).length) {
-            // A plain text is alerted as it is; a mapped one would be shown
-            // twice, because nothing is written back to the form here.
-            return { result: 'There is a description already - the example is in the README of the adapter' };
+        // These are plain texts, which are alerted as they are; a mapped one
+        // would be shown twice, because nothing is written back to the form.
+        if (error) {
+            return { result: `Nothing was loaded, because the descriptions are ${error}` };
+        }
+
+        const merged = addBuiltInDescriptions(descriptions);
+        if (!merged.added.length) {
+            return { result: 'Nothing was loaded: every manufacturer the parser describes has a description already' };
         }
 
         return {
-            native: { manufacturerSpecific: EXAMPLE_DESCRIPTION },
-            result: 'manufacturerSpecificExampleInserted',
+            native: { manufacturerSpecific: JSON.stringify(merged.descriptions, null, 4) },
+            result: 'manufacturerSpecificBuiltInLoaded',
+            args: [merged.added.join(', ')],
         };
     }
 
@@ -314,8 +321,8 @@ class AdminMessages {
                 }));
             case 'listWmbusMode':
                 return this.listWmbusModeOptions(message && message.deviceType);
-            case 'exampleManufacturerSpecific':
-                return this.exampleManufacturerSpecific(message);
+            case 'loadBuiltInManufacturerSpecific':
+                return this.loadBuiltInManufacturerSpecific(message);
             case 'checkManufacturerSpecific':
                 return this.checkManufacturerSpecific(message);
             case 'previewManufacturerSpecific':

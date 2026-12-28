@@ -728,18 +728,23 @@ tests.integration(path.join(__dirname, '..'), {
                 expect(empty.result).to.match(/No description is configured/);
             }).timeout(15000);
 
-            it('Test exampleManufacturerSpecific', async () => {
-                const empty = await sendToAdapter(harness, 'exampleManufacturerSpecific', { descriptions: '{}' });
-                expect(empty.result).to.equal('manufacturerSpecificExampleInserted');
-                expect(Object.keys(JSON.parse(empty.native.manufacturerSpecific))).to.eql(['XXX']);
+            it('Test loadBuiltInManufacturerSpecific', async () => {
+                const empty = await sendToAdapter(harness, 'loadBuiltInManufacturerSpecific', { descriptions: '{}' });
+                expect(empty.result).to.equal('manufacturerSpecificBuiltInLoaded');
+                expect(JSON.parse(empty.native.manufacturerSpecific)).to.have.property('ITW');
 
                 // what somebody wrote is never overwritten, not even a
                 // description that does not parse yet
-                const written = await sendToAdapter(harness, 'exampleManufacturerSpecific', { descriptions });
-                expect(written.native).to.be.undefined;
-                expect(written.result).to.match(/description already/);
+                const merged = await sendToAdapter(harness, 'loadBuiltInManufacturerSpecific', { descriptions });
+                if (merged.native) {
+                    // the parser describes further manufacturers by now
+                    const { ITW } = JSON.parse(merged.native.manufacturerSpecific);
+                    expect(ITW).to.eql(JSON.parse(descriptions).ITW);
+                } else {
+                    expect(merged.result).to.match(/Nothing was loaded/);
+                }
 
-                const halfTyped = await sendToAdapter(harness, 'exampleManufacturerSpecific', {
+                const halfTyped = await sendToAdapter(harness, 'loadBuiltInManufacturerSpecific', {
                     descriptions: '{"ITW": [',
                 });
                 expect(halfTyped.native).to.be.undefined;

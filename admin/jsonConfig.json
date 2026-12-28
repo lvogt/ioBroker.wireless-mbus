@@ -264,14 +264,14 @@
                     "lg": 3,
                     "xl": 2
                 },
-                "exampleManufacturerSpecific": {
+                "loadBuiltInManufacturerSpecific": {
                     "type": "sendTo",
-                    "label": "Insert an example",
-                    "command": "exampleManufacturerSpecific",
+                    "label": "Load the built-in descriptions",
+                    "command": "loadBuiltInManufacturerSpecific",
                     "jsonData": "{\"descriptions\": ${JSON.stringify(data.manufacturerSpecific || '')}}",
                     "useNative": true,
                     "result": {
-                        "manufacturerSpecificExampleInserted": "manufacturerSpecificExampleInserted"
+                        "manufacturerSpecificBuiltInLoaded": "manufacturerSpecificBuiltInLoaded"
                     },
                     "variant": "outlined",
                     "icon": "add",

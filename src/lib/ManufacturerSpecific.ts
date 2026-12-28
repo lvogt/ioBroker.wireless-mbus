@@ -1,6 +1,6 @@
 'use strict';
 
-import { createManufacturerSpecificHandler } from 'wireless-mbus-parser';
+import { createManufacturerSpecificHandler, getManufacturerSpecificDescriptions } from 'wireless-mbus-parser';
 import type {
     ManufacturerSpecificDataRecordHandler as Handler,
     ManufacturerSpecificFieldSpec,
@@ -141,23 +141,27 @@ function buildHandlers(configured: unknown): Result {
 }
 
 /**
- * What the admin UI offers somebody who opens the editor on an empty
- * configuration. It describes a meter that does not exist, and it holds one of
- * every kind a field can be: a single bit, a byte of flags, a value over
- * several bytes with an id of its own, and a range of bits with a name per
- * number.
+ * Add the descriptions the parser ships to the configured ones, as a starting
+ * point for somebody who wants to change or extend one of them.
+ *
+ * A manufacturer that is configured already is left alone, whatever its
+ * description looks like: it may be half typed.
+ *
+ * @param descriptions the configured descriptions, as readDescriptions() returns them
+ * @returns all of them, and the manufacturers that were added
  */
-const EXAMPLE_DESCRIPTION = JSON.stringify(
-    {
-        XXX: [
-            { byte: 0, bit: 0, description: 'Backflow detected' },
-            { byte: 1, flags: ['Leakage', 'Burst', null, 'Removal'] },
-            { byte: 2, bytes: 3, description: 'Volume', unit: 'l', legacyName: 'VIF_VOLUME_RAW' },
-            { byte: 5, bits: [0, 1], description: 'Network mode', values: ['Off', 'Walk-by', 'Fixed network'] },
-        ],
-    },
-    null,
-    4,
-);
+function addBuiltInDescriptions(descriptions: Record<string, unknown>): {
+    descriptions: Record<string, unknown>;
+    added: string[];
+} {
+    const missing = Object.entries(getManufacturerSpecificDescriptions()).filter(
+        ([manufacturer]) => !Object.hasOwn(descriptions, manufacturer),
+    );
 
-export { buildHandlers, readDescriptions, EXAMPLE_DESCRIPTION };
+    return {
+        descriptions: { ...descriptions, ...Object.fromEntries(missing) },
+        added: missing.map(([manufacturer]) => manufacturer),
+    };
+}
+
+export { buildHandlers, readDescriptions, addBuiltInDescriptions };
