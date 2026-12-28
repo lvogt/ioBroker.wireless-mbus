@@ -146,19 +146,86 @@ function delay(ms) {
     return new Promise(r => setTimeout(r, ms));
 }
 
-async function sendTelegram(telegram) {
-    return new Promise(function (resolve) {
-        const client = new net.Socket();
-        client.on('connect', () => {
-            client.write(JSON.stringify(telegram));
-            client.end();
-            resolve(true);
-        });
+/**
+ * Wait for something the adapter does, instead of sleeping for as long as it
+ * might take on the slowest runner.
+ *
+ * @param what names the condition in the error of a timeout
+ * @param condition is asked again until it returns something truthy
+ * @param timeout how long to keep asking - keep it below the timeout of the test
+ * @returns what the condition returned
+ */
+async function waitFor(what, condition, timeout = 8000) {
+    const end = Date.now() + timeout;
+    for (;;) {
+        const result = await condition();
+        if (result) {
+            return result;
+        }
+        if (Date.now() > end) {
+            throw new Error(`Timed out waiting for ${what}`);
+        }
+        await delay(50);
+    }
+}
 
-        setTimeout(() => {
-            client.connect({ port: port, host: '127.0.0.1' });
-        }, 1000);
+function waitForObject(harness, id) {
+    return waitFor(`object ${id}`, () => getObject(harness, id));
+}
+
+function waitForState(harness, id) {
+    return waitFor(`a value of ${id}`, async () => {
+        const state = await getState(harness, id);
+        // info.rawdata exists from the start, but as an empty string
+        return state && state.val !== null && state.val !== '' && state;
     });
+}
+
+function waitForConnection(harness, connected, timeout) {
+    return waitFor(
+        `info.connection to be ${connected}`,
+        async () => (await getState(harness, 'wireless-mbus.0.info.connection'))?.val === connected,
+        timeout,
+    );
+}
+
+/**
+ * Noting the variant is the last thing the adapter does with a telegram, so
+ * once a new one is there everything else about its telegram is done as well.
+ */
+function waitForVariants(harness, id, count) {
+    return waitFor(`${count} telegram variant(s) of ${id}`, async () => {
+        const obj = await getObject(harness, id);
+        return obj?.native.telegramVariants?.length >= count && obj;
+    });
+}
+
+async function sendTelegram(telegram) {
+    // The adapter is alive before its receiver listens, so the first attempts
+    // may be refused
+    await waitFor(
+        'the receiver to accept a telegram',
+        () =>
+            new Promise((resolve, reject) => {
+                const client = net.connect({ port: port, host: '127.0.0.1' }, () => {
+                    client.end(JSON.stringify(telegram), () => resolve(true));
+                });
+                client.on('error', (/** @type {NodeJS.ErrnoException} */ err) =>
+                    err.code === 'ECONNREFUSED' ? resolve(false) : reject(err),
+                );
+            }),
+    );
+}
+
+/**
+ * Send a telegram that leaves no trace but a line in the log, and wait for a
+ * new one that matches.
+ */
+async function sendTelegramAndWaitForLog(harness, telegram, pattern) {
+    const count = () => harness.getLogs().filter(log => pattern.test(log.message)).length;
+    const before = count();
+    await sendTelegram(telegram);
+    await waitFor(`${pattern} in the log`, () => count() > before);
 }
 
 /**
@@ -226,7 +293,7 @@ tests.integration(path.join(__dirname, '..'), {
                 await prepareAdapterWithMock(harness, testedReceiver);
                 await harness.startAdapterAndWait();
 
-                await delay(2000);
+                await waitForConnection(harness, true);
 
                 const state = await getState(harness, 'wireless-mbus.0.info.connection');
                 expect(state.ack).to.be.true;
@@ -241,6 +308,8 @@ tests.integration(path.join(__dirname, '..'), {
                 await prepareAdapterWithMock(harness, testedReceiver, true);
                 await harness.startAdapterAndWait();
 
+                // Not connected is also how it starts, so there is nothing to
+                // wait for: give it the time to connect by mistake
                 await delay(2000);
 
                 const state = await getState(harness, 'wireless-mbus.0.info.connection');
@@ -256,17 +325,18 @@ tests.integration(path.join(__dirname, '..'), {
 
                 // Nothing is listening yet, so the first attempt has to fail
                 await harness.startAdapterAndWait();
-                await delay(2500);
+                await waitFor('the first attempt to fail', () =>
+                    harness.hasLog('Trying to connect to the receiver again'),
+                );
                 expect((await getState(harness, 'wireless-mbus.0.info.connection')).val).to.equal(false);
 
                 // The receiver comes back - the first retry is five seconds out
                 const stopCulServer = await startCulServer();
-                await delay(9000);
-
-                const connected = (await getState(harness, 'wireless-mbus.0.info.connection')).val;
-                await stopCulServer();
-
-                expect(connected, 'the adapter never tried again').to.equal(true);
+                try {
+                    await waitForConnection(harness, true, 15000);
+                } finally {
+                    await stopCulServer();
+                }
             }).timeout(40000);
         });
 
@@ -277,23 +347,20 @@ tests.integration(path.join(__dirname, '..'), {
 
                 let stopCulServer = await startCulServer();
                 await harness.startAdapterAndWait();
-                await delay(2500);
-                expect((await getState(harness, 'wireless-mbus.0.info.connection')).val).to.equal(true);
+                await waitForConnection(harness, true);
 
                 // The receiver goes away - and the adapter must notice, rather
                 // than reporting a connection it no longer has
                 await stopCulServer();
-                await delay(1500);
-                expect((await getState(harness, 'wireless-mbus.0.info.connection')).val).to.equal(false);
+                await waitForConnection(harness, false);
 
                 // ... and comes back
                 stopCulServer = await startCulServer();
-                await delay(9000);
-
-                const connected = (await getState(harness, 'wireless-mbus.0.info.connection')).val;
-                await stopCulServer();
-
-                expect(connected, 'the adapter did not come back').to.equal(true);
+                try {
+                    await waitForConnection(harness, true, 15000);
+                } finally {
+                    await stopCulServer();
+                }
             }).timeout(60000);
         });
 
@@ -312,8 +379,6 @@ tests.integration(path.join(__dirname, '..'), {
             }).timeout(10000);
 
             it('Test listReceiver', async () => {
-                await delay(2000);
-
                 // jsonConfig selectSendTo expects [{ label, value }]
                 const receivers = await sendToAdapter(harness, 'listReceiver', null);
                 expect(receivers).to.be.an('array');
@@ -337,9 +402,10 @@ tests.integration(path.join(__dirname, '..'), {
                 };
                 await sendTelegram(telegram);
 
-                await delay(2000);
-
-                const devices = await sendToAdapter(harness, 'needsKey', null);
+                const devices = await waitFor('a device that needs a key', async () => {
+                    const waiting = await sendToAdapter(harness, 'needsKey', null);
+                    return waiting.length && waiting;
+                });
                 expect(devices).to.have.lengthOf(1);
                 expect(devices[0]).to.equal('KAM-63452869');
             }).timeout(15000);
@@ -379,9 +445,7 @@ tests.integration(path.join(__dirname, '..'), {
                 };
                 await sendTelegram(telegram);
 
-                await delay(2000);
-
-                const obj = await getObject(harness, 'wireless-mbus.0.CEN-12345678.data.1-0-VIF_VOLUME');
+                const obj = await waitForObject(harness, 'wireless-mbus.0.CEN-12345678.data.1-0-VIF_VOLUME');
                 expect(obj.type).to.equal('state');
                 expect(obj.common.unit).to.equal('m³');
             }).timeout(10000);
@@ -394,9 +458,7 @@ tests.integration(path.join(__dirname, '..'), {
                 };
                 await sendTelegram(telegram);
 
-                await delay(2000);
-
-                const obj = await getObject(harness, 'wireless-mbus.0.ELS-12345678');
+                const obj = await waitForObject(harness, 'wireless-mbus.0.ELS-12345678');
                 expect(obj.type).to.equal('device');
                 expect(obj.common.name).to.equal('ELS-12345678');
             }).timeout(10000);
@@ -416,9 +478,7 @@ tests.integration(path.join(__dirname, '..'), {
                 };
                 await sendTelegram(telegram);
 
-                await delay(2000);
-
-                const obj = await getObject(harness, 'wireless-mbus.0.ELS-12345678');
+                const obj = await waitForObject(harness, 'wireless-mbus.0.ELS-12345678');
                 expect(obj.type).to.equal('device');
                 expect(obj.common.name).to.equal('ELS-12345678');
             }).timeout(10000);
@@ -439,29 +499,35 @@ tests.integration(path.join(__dirname, '..'), {
                     containsCrc: false,
                     data: '2C446532821851582C067AE1000000046D1906D9180C1334120000426CBF1C4C1300000000326CFFFF01FD7300',
                 });
-                await delay(2000);
-
-                const known = await getState(harness, 'wireless-mbus.0.LSE-58511882.data.2-0-VIF_VOLUME');
+                const known = await waitForState(harness, 'wireless-mbus.0.LSE-58511882.data.2-0-VIF_VOLUME');
                 expect(known.val, 'the known device was not updated').to.be.closeTo(1.234, 0.001);
 
-                await sendTelegram({
-                    frameType: 'B',
-                    containsCrc: true,
-                    data: '1444AE0C7856341201078C2027780B134365877AC5',
-                });
-                await delay(2000);
+                await sendTelegramAndWaitForLog(
+                    harness,
+                    {
+                        frameType: 'B',
+                        containsCrc: true,
+                        data: '1444AE0C7856341201078C2027780B134365877AC5',
+                    },
+                    /has no object tree and is ignored: CEN-12345678/,
+                );
 
                 const unknown = await getObject(harness, 'wireless-mbus.0.CEN-12345678');
                 expect(unknown, 'the unknown device should not have been created').to.be.null;
 
                 // ... and a device the adapter cannot decode is just as much
                 // none of the user's business
-                await sendTelegram({
-                    frameType: 'A',
-                    containsCrc: false,
-                    data: '24442D2C692845631B168D3050209CD621B006B1140AEF4953AE5B86FAFC0B00E70705B84689',
-                });
-                await delay(2000);
+                await sendTelegramAndWaitForLog(
+                    harness,
+                    {
+                        frameType: 'A',
+                        containsCrc: false,
+                        data: '24442D2C692845631B168D3050209CD621B006B1140AEF4953AE5B86FAFC0B00E70705B84689',
+                    },
+                    /Parser failed to parse telegram from device KAM-63452869/,
+                );
+                // the line comes before the adapter would publish anything
+                await delay(500);
 
                 const waiting = await sendToAdapter(harness, 'needsKey', null);
                 expect(waiting, 'an unknown device was queued for a key').to.be.empty;
@@ -480,7 +546,8 @@ tests.integration(path.join(__dirname, '..'), {
                 '2C446532821851582C067AE1000000046D1906D9180C1334120000426CBF1C4C1300000000326CFFFF01FD7300';
             const maximum = telegram.replace('0C1334120000', '1C1378560000');
             const flowTemperature = telegram.replace('0C1334120000', '0C5B34120000');
-            const volumeId = 'wireless-mbus.0.LSE-58511882.data.2-0-VIF_VOLUME';
+            const deviceId = 'wireless-mbus.0.LSE-58511882';
+            const volumeId = `${deviceId}.data.2-0-VIF_VOLUME`;
 
             let harness;
             before(async function () {
@@ -503,7 +570,7 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('takes the first record for the one an existing state stands for', async () => {
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: telegram });
-                await delay(2000);
+                await waitForVariants(harness, deviceId, 1);
 
                 const obj = await getObject(harness, volumeId);
                 expect(obj.native.record).to.eql({
@@ -526,7 +593,7 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('skips the value of a different record at the same position', async () => {
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: maximum });
-                await delay(2000);
+                await waitForVariants(harness, deviceId, 2);
 
                 const state = await getState(harness, volumeId);
                 expect(state.val, 'the maximum was written to the state of the volume').to.be.closeTo(1.234, 0.001);
@@ -534,7 +601,7 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('creates the state of a record the first telegram did not have', async () => {
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: flowTemperature });
-                await delay(2000);
+                await waitForVariants(harness, deviceId, 3);
 
                 const temperatureId = 'wireless-mbus.0.LSE-58511882.data.2-0-VIF_FLOW_TEMP';
                 const obj = await getObject(harness, temperatureId);
@@ -548,16 +615,13 @@ tests.integration(path.join(__dirname, '..'), {
             it('creates a state again that was deleted while the adapter runs', async () => {
                 const temperatureId = 'wireless-mbus.0.LSE-58511882.data.2-0-VIF_FLOW_TEMP';
                 await delObject(harness, temperatureId);
-                await delObject(harness, 'wireless-mbus.0.LSE-58511882');
+                await delObject(harness, deviceId);
                 await delay(500);
 
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: flowTemperature });
-                await delay(2000);
 
-                const obj = await getObject(harness, temperatureId);
-                expect(obj, 'the deleted state was not created again').to.not.be.null;
-                const device = await getObject(harness, 'wireless-mbus.0.LSE-58511882');
-                expect(device, 'the deleted device was not created again').to.not.be.null;
+                await waitForObject(harness, temperatureId);
+                const device = await waitForObject(harness, deviceId);
                 expect(device.type).to.equal('device');
             }).timeout(15000);
         });
@@ -585,9 +649,8 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('keeps the variants of a device with it', async () => {
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: telegram });
-                await delay(2000);
 
-                const obj = await getObject(harness, device);
+                const obj = await waitForVariants(harness, device, 1);
                 expect(obj.native.telegramVariants).to.have.lengthOf(1);
                 expect(obj.native.telegramVariants[0]).to.include({
                     crc: (await dataRecordHeadersOf(telegram)).crc,
@@ -598,12 +661,11 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('drops the telegrams of an ignored variant, but counts them', async () => {
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: other });
-                await delay(2000);
+                const obj = await waitForVariants(harness, device, 2);
 
                 const temperature = await getObject(harness, `${device}.data.2-0-VIF_FLOW_TEMP`);
                 expect(temperature, 'a value of the ignored variant was written').to.be.null;
 
-                const obj = await getObject(harness, device);
                 expect(obj.native.telegramVariants).to.have.lengthOf(2);
             }).timeout(15000);
 
@@ -633,9 +695,8 @@ tests.integration(path.join(__dirname, '..'), {
                 await harness.startAdapterAndWait();
 
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: full });
-                await delay(2000);
 
-                const device = await getObject(harness, 'wireless-mbus.0.KAM-60723506');
+                const device = await waitForVariants(harness, 'wireless-mbus.0.KAM-60723506', 1);
                 expect(device.native.dataRecordHeaders).to.eql([await dataRecordHeadersOf(full)]);
             }).timeout(15000);
         });
@@ -660,10 +721,11 @@ tests.integration(path.join(__dirname, '..'), {
                 // The parser of this run has never seen a full telegram of the
                 // meter, so without the stored layout the telegram is dropped
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: compact });
-                await delay(2000);
 
-                const temperature = await getState(harness, 'wireless-mbus.0.KAM-60723506.data.13-0-VIF_RETURN_TEMP');
-                expect(temperature, 'the compact telegram was dropped').to.not.be.null;
+                const temperature = await waitForState(
+                    harness,
+                    'wireless-mbus.0.KAM-60723506.data.13-0-VIF_RETURN_TEMP',
+                );
                 expect(temperature.val).to.be.closeTo(28.44, 0.01);
             }).timeout(15000);
         });
@@ -693,7 +755,7 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('writes the values a configured description names', async () => {
                 await sendTelegram({ frameType: 'A', containsCrc: false, data: itron });
-                await delay(2000);
+                await waitForVariants(harness, 'wireless-mbus.0.ITW-12345678', 1);
 
                 const battery = await getState(harness, 'wireless-mbus.0.ITW-12345678.data.3-0-VIF_BATTERY_MONTHS');
                 expect(battery, 'the described value was not written').to.not.be.null;
@@ -805,9 +867,8 @@ tests.integration(path.join(__dirname, '..'), {
                 };
 
                 await sendTelegram(telegramCutOff);
-                await delay(2000);
 
-                const state = await getState(harness, 'wireless-mbus.0.info.rawdata');
+                const state = await waitForState(harness, 'wireless-mbus.0.info.rawdata');
                 expect(state.ack).to.be.true;
                 expect(state.val.toUpperCase()).to.equal('53082448443322110337D0468E80753A63665544');
             }).timeout(10000);
@@ -819,8 +880,7 @@ tests.integration(path.join(__dirname, '..'), {
                     data: '1844AE4C4225222068077A670000000413CFE20100023B0000',
                 };
 
-                await sendTelegram(telegram);
-                await delay(2000);
+                await sendTelegramAndWaitForLog(harness, telegram, /Device is blocked: SEN-20222542/);
 
                 const obj = await getObject(harness, 'wireless-mbus.0.SEN-20222542');
                 expect(obj, 'Device should have been rejected!').to.be.null;
@@ -834,8 +894,11 @@ tests.integration(path.join(__dirname, '..'), {
                 };
 
                 for (let i = 0; i < 10; i++) {
-                    await sendTelegram(telegramCutOff);
-                    await delay(2000);
+                    await sendTelegramAndWaitForLog(
+                        harness,
+                        telegramCutOff,
+                        /Parser failed to parse telegram from device RAD-11223344|Device is blocked: RAD-11223344/,
+                    );
                 }
 
                 const telegram = {
@@ -844,8 +907,7 @@ tests.integration(path.join(__dirname, '..'), {
                     data: '53082448443322110337D0468E80753A63665544330A31900F002C25E00AB30A0000AF5D74DF73A600D972785634C027129315330375002007109058475F4BC955CF1DF878B80A1B0F98B629024AAC7279429398BFC549233C0140829B93BAA1',
                 };
 
-                await sendTelegram(telegram);
-                await delay(2000);
+                await sendTelegramAndWaitForLog(harness, telegram, /Device is blocked: RAD-11223344/);
 
                 const obj = await getObject(harness, 'wireless-mbus.0.ELS-12345678');
                 expect(obj, 'Device should have been rejected!').to.be.null;
