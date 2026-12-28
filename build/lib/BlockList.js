@@ -52,11 +52,10 @@ class BlockList {
    * @param [quiet] report the block in the debug log only
    */
   noteFailure(id, quiet = false) {
-    var _a;
     if (!this.auto) {
       return;
     }
-    const failures = ((_a = this.failures.get(id)) != null ? _a : 0) + 1;
+    const failures = (this.failures.get(id) ?? 0) + 1;
     this.failures.set(id, failures);
     if (failures >= AUTO_BLOCK_AFTER_FAILURES && !this.blocked.has(id)) {
       this.blocked.add(id);

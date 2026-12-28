@@ -32,18 +32,16 @@ function variantName(crc) {
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
 function keyOfRow(row) {
-  var _a, _b;
-  const id = String((_a = row == null ? void 0 : row.id) != null ? _a : "").trim();
-  const variant = String((_b = row == null ? void 0 : row.variant) != null ? _b : "").trim().replace(/^0x/i, "").toUpperCase();
+  const id = String(row?.id ?? "").trim();
+  const variant = String(row?.variant ?? "").trim().replace(/^0x/i, "").toUpperCase();
   if (!id || !/^[0-9A-F]{1,8}$/.test(variant)) {
     return void 0;
   }
   return `${id}/${variant.padStart(4, "0")}`;
 }
 function problemOfRow(row) {
-  var _a, _b;
-  const id = String((_a = row == null ? void 0 : row.id) != null ? _a : "").trim();
-  const variant = String((_b = row == null ? void 0 : row.variant) != null ? _b : "").trim();
+  const id = String(row?.id ?? "").trim();
+  const variant = String(row?.variant ?? "").trim();
   if (!id && !variant) {
     return void 0;
   }
@@ -154,8 +152,7 @@ class TelegramVariants {
    * @returns what the device object keeps
    */
   nativeOf(deviceId) {
-    var _a, _b;
-    return { telegramVariants: (_b = (_a = this.devices.get(deviceId)) == null ? void 0 : _a.variants) != null ? _b : [] };
+    return { telegramVariants: this.devices.get(deviceId)?.variants ?? [] };
   }
   /**
    * The variants of all devices as the admin UI shows them.
@@ -165,11 +162,10 @@ class TelegramVariants {
    * @returns one row per variant, by device and with the one seen last first
    */
   rows(ignored) {
-    var _a, _b;
     const ignoredKeys = TelegramVariants.keysOf(ignored);
     const rows = [];
     for (const deviceId of [...this.devices.keys()].sort()) {
-      const variants = [...(_b = (_a = this.devices.get(deviceId)) == null ? void 0 : _a.variants) != null ? _b : []];
+      const variants = [...this.devices.get(deviceId)?.variants ?? []];
       for (const variant of variants.sort((a, b) => b.lastSeen - a.lastSeen)) {
         const name = variantName(variant.crc);
         rows.push({

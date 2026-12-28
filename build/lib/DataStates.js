@@ -62,8 +62,7 @@ function isRecordIdentity(value) {
   return typeof value === "object" && value !== null && typeof identity.storageNo === "number" && typeof identity.tariff === "number" && typeof identity.deviceUnit === "number" && typeof identity.functionField === "number" && Array.isArray(identity.vifExtensions) && identity.vifExtensions.every((extension) => typeof extension === "number") && typeof identity.manufacturerSpecific === "boolean";
 }
 function describeFunctionField(functionField) {
-  var _a;
-  return (_a = FUNCTION_FIELDS[functionField]) != null ? _a : `function field ${functionField}`;
+  return FUNCTION_FIELDS[functionField] ?? `function field ${functionField}`;
 }
 function describeExtensions(extensions) {
   if (!extensions.length) {
@@ -121,10 +120,9 @@ function sameMetadata(key, a, b) {
   return comparable(key, a) === comparable(key, b);
 }
 function knownStateOf(obj) {
-  var _a, _b;
   const common = obj.common;
-  const identity = (_a = obj.native) == null ? void 0 : _a.record;
-  const written = (_b = obj.native) == null ? void 0 : _b.metadata;
+  const identity = obj.native?.record;
+  const written = obj.native?.metadata;
   return {
     identity: isRecordIdentity(identity) ? identity : void 0,
     metadata: { name: common.name, role: common.role, unit: common.unit },
@@ -172,11 +170,10 @@ class DataStates {
    * @returns whether the value of the record may be written to its state
    */
   async verify(deviceId, record, parsed) {
-    var _a;
     const id = dataStateId(deviceId, record);
     const identity = recordIdentity(record, parsed);
     const metadata = dataStateMetadata(record, this.adapter.config.forcekWh);
-    const known = (_a = this.states.get(id)) != null ? _a : await this.read(id);
+    const known = this.states.get(id) ?? await this.read(id);
     if (!known) {
       await this.create(id, record, identity, metadata);
       return true;
@@ -254,7 +251,6 @@ class DataStates {
    * @param metadata
    */
   async update(id, known, identity, metadata) {
-    var _a;
     const changes = {};
     if (!known.identity) {
       changes.native = { record: identity };
@@ -262,7 +258,7 @@ class DataStates {
     }
     const overwrite = this.adapter.config.overwriteStateMetadata === true;
     const hadWritten = known.written !== void 0;
-    const written = (_a = known.written) != null ? _a : { ...known.metadata };
+    const written = known.written ?? { ...known.metadata };
     let writtenChanged = !hadWritten;
     const common = {};
     for (const key of METADATA_KEYS) {

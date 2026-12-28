@@ -381,7 +381,6 @@ class HciMessage {
     return header;
   }
   build() {
-    var _a, _b;
     const message = Buffer.alloc(this.calcMessageSize());
     let messagePos = 0;
     const header = this.buildHeader();
@@ -390,11 +389,11 @@ class HciMessage {
     this.payload.copy(message, messagePos);
     messagePos += this.payload.length;
     if (this.hasTimestamp) {
-      message.writeUInt32LE((_a = this.timestamp) != null ? _a : 0, messagePos);
+      message.writeUInt32LE(this.timestamp ?? 0, messagePos);
       messagePos += TIMESTAMP_SIZE;
     }
     if (this.hasRssi) {
-      const rawRssi = (((_b = this.rssi) != null ? _b : 0) + 380 / 3) * 15 / 8 & 255;
+      const rawRssi = ((this.rssi ?? 0) + 380 / 3) * 15 / 8 & 255;
       message[messagePos] = rawRssi;
       messagePos += RSSI_SIZE;
     }
