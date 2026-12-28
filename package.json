@@ -45,7 +45,6 @@
     "@alcalzone/release-script-plugin-license": "^5.2.2",
     "@alcalzone/release-script-plugin-manual-review": "^5.2.0",
     "@iobroker/adapter-dev": "^2.0.0",
-    "@iobroker/dev-server": "^0.9.2",
     "@iobroker/eslint-config": "^2.3.4",
     "@iobroker/testing": "^6.3.6",
     "@iobroker/types": "^8.0.4",

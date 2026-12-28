@@ -10,7 +10,7 @@
  *   --port <port>       local port of the TCP receiver (default 5100)
  *   --interval <msec>   wait between two telegrams (default 1500)
  *
- * Needs "npx dev-server watch" running. Points the instance at the TCP
+ * Needs "npx @iobroker/dev-server watch" running. Points the instance at the TCP
  * receiver and adds the key of the "encrypted" sample, restarts the adapter
  * if that changed anything, and sends the telegrams of SCENARIO. It can run
  * any number of times: what is configured already stays as it is.
@@ -188,7 +188,7 @@ async function configure(profileDir, port) {
     try {
         await waitFor(`the TCP receiver on port ${port}`, () => isListening(port), 60000);
     } catch {
-        throw new Error(`Nothing listens on port ${port} - is "npx dev-server watch" running?`);
+        throw new Error(`Nothing listens on port ${port} - is "npx @iobroker/dev-server watch" running?`);
     }
 }
 
@@ -197,7 +197,7 @@ async function main() {
     const profileDir = path.join(ROOT, '.dev-server', options.profile);
 
     if (!fs.existsSync(path.join(profileDir, 'iob'))) {
-        usage(`There is no dev-server profile "${options.profile}" - run "npx dev-server setup" first`);
+        usage(`There is no dev-server profile "${options.profile}" - run "npx @iobroker/dev-server setup" first`);
     }
 
     await configure(profileDir, options.port);
