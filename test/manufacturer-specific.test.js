@@ -2,7 +2,7 @@
 
 const { expect } = require('chai');
 const { WirelessMbusParser } = require('wireless-mbus-parser');
-const { buildHandlers, readDescriptions, EXAMPLE_DESCRIPTION } = require('../src/lib/ManufacturerSpecific');
+const { buildHandlers, readDescriptions, addBuiltInDescriptions } = require('../src/lib/ManufacturerSpecific');
 
 /*
  * The descriptions of manufacturer specific data records come from the admin
@@ -86,25 +86,23 @@ describe('Manufacturer specific descriptions: building handlers', () => {
     });
 });
 
-describe('Manufacturer specific descriptions: the example of the admin UI', () => {
-    it('is a description the parser accepts', () => {
-        const { handlers, reports, error } = buildHandlers(EXAMPLE_DESCRIPTION);
+describe('Manufacturer specific descriptions: the ones the parser ships', () => {
+    it('are accepted as a configuration', () => {
+        const { descriptions, added } = addBuiltInDescriptions({});
+        const { handlers, reports, error } = buildHandlers(JSON.stringify(descriptions));
 
+        expect(added).to.include('ITW');
         expect(error).to.be.undefined;
-        expect(Object.keys(handlers)).to.eql(['XXX']);
-        expect(reports).to.eql([{ manufacturer: 'XXX', message: '4 field(s)', error: false }]);
+        expect(reports.filter(report => report.error)).to.eql([]);
+        expect(Object.keys(handlers)).to.eql(added);
     });
 
-    it('shows one of every kind a field can be', () => {
-        const [spec] = Object.values(readDescriptions(EXAMPLE_DESCRIPTION).descriptions);
-        const fields = /** @type {Record<string, unknown>[]} */ (spec);
+    it('leave a manufacturer alone that is configured', () => {
+        const own = [{ byte: 0, description: 'Flag' }];
+        const { descriptions, added } = addBuiltInDescriptions({ ITW: own });
 
-        expect(fields.filter(field => 'bit' in field)).to.have.lengthOf(1);
-        expect(fields.filter(field => 'flags' in field)).to.have.lengthOf(1);
-        expect(fields.filter(field => 'bytes' in field)).to.have.lengthOf(1);
-        expect(fields.filter(field => 'bits' in field && 'values' in field)).to.have.lengthOf(1);
-        // and it says how to keep a state id stable
-        expect(fields.filter(field => 'legacyName' in field)).to.have.lengthOf(1);
+        expect(descriptions.ITW).to.equal(own);
+        expect(added).to.not.include('ITW');
     });
 });
 
@@ -154,6 +152,12 @@ describe('Manufacturer specific descriptions: what the parser makes of them', ()
         expect(builtIn.dataRecord).to.have.lengthOf(28);
         expect(configured.dataRecord).to.have.lengthOf(3);
         expect(configured.dataRecord[2].value).to.equal(62);
+    });
+
+    it('writes the same states with the built-in description loaded into the configuration', async () => {
+        const loaded = await decode(JSON.stringify(addBuiltInDescriptions({}).descriptions));
+
+        expect(loaded.dataRecord).to.eql((await decode({})).dataRecord);
     });
 
     it('writes nothing extra for a manufacturer nobody described', async () => {

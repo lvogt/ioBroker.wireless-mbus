@@ -18,7 +18,7 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var ManufacturerSpecific_exports = {};
 __export(ManufacturerSpecific_exports, {
-  EXAMPLE_DESCRIPTION: () => EXAMPLE_DESCRIPTION,
+  addBuiltInDescriptions: () => addBuiltInDescriptions,
   buildHandlers: () => buildHandlers,
   readDescriptions: () => readDescriptions
 });
@@ -83,21 +83,18 @@ function buildHandlers(configured) {
   }
   return { handlers, reports };
 }
-const EXAMPLE_DESCRIPTION = JSON.stringify(
-  {
-    XXX: [
-      { byte: 0, bit: 0, description: "Backflow detected" },
-      { byte: 1, flags: ["Leakage", "Burst", null, "Removal"] },
-      { byte: 2, bytes: 3, description: "Volume", unit: "l", legacyName: "VIF_VOLUME_RAW" },
-      { byte: 5, bits: [0, 1], description: "Network mode", values: ["Off", "Walk-by", "Fixed network"] }
-    ]
-  },
-  null,
-  4
-);
+function addBuiltInDescriptions(descriptions) {
+  const missing = Object.entries((0, import_wireless_mbus_parser.getManufacturerSpecificDescriptions)()).filter(
+    ([manufacturer]) => !Object.hasOwn(descriptions, manufacturer)
+  );
+  return {
+    descriptions: { ...descriptions, ...Object.fromEntries(missing) },
+    added: missing.map(([manufacturer]) => manufacturer)
+  };
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  EXAMPLE_DESCRIPTION,
+  addBuiltInDescriptions,
   buildHandlers,
   readDescriptions
 });

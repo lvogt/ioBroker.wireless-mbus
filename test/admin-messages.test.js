@@ -1,6 +1,7 @@
 'use strict';
 
 const { expect } = require('chai');
+const { getManufacturerSpecificDescriptions } = require('wireless-mbus-parser');
 const AdminMessages = require('../src/lib/AdminMessages').default;
 const AesKeys = require('../src/lib/AesKeys').default;
 const TelegramVariants = require('../src/lib/TelegramVariants').default;
@@ -159,17 +160,32 @@ describe('Admin messages', () => {
             expect(answer.result).to.contain('The descriptions are');
         });
 
-        it('hands out an example while the editor is empty', async () => {
-            const answer = await ask('exampleManufacturerSpecific', { descriptions: '' });
-            expect(answer.native.manufacturerSpecific).to.be.a('string').and.not.be.empty;
+        it('loads the descriptions of the parser into an empty editor', async () => {
+            for (const descriptions of ['', '{}']) {
+                adapter.sent = [];
+                const answer = await ask('loadBuiltInManufacturerSpecific', { descriptions });
+                expect(answer.result).to.equal('manufacturerSpecificBuiltInLoaded');
+                expect(answer.args[0]).to.contain('ITW');
+                expect(JSON.parse(answer.native.manufacturerSpecific)).to.eql(getManufacturerSpecificDescriptions());
+            }
+        });
+
+        it('adds them to the descriptions of other manufacturers', async () => {
+            const own = { XYZ: [{ byte: 0, description: 'Flag' }] };
+            const answer = await ask('loadBuiltInManufacturerSpecific', { descriptions: JSON.stringify(own) });
+            expect(JSON.parse(answer.native.manufacturerSpecific)).to.eql({
+                ...own,
+                ...getManufacturerSpecificDescriptions(),
+            });
         });
 
         it('never writes over a description somebody typed', async () => {
-            for (const descriptions of [DESCRIPTION, 'not json']) {
+            const own = Object.fromEntries(Object.keys(getManufacturerSpecificDescriptions()).map(key => [key, []]));
+            for (const descriptions of [JSON.stringify(own), 'not json']) {
                 adapter.sent = [];
-                const answer = await ask('exampleManufacturerSpecific', { descriptions });
-                expect(answer.native, String(descriptions)).to.be.undefined;
-                expect(answer.result).to.contain('already');
+                const answer = await ask('loadBuiltInManufacturerSpecific', { descriptions });
+                expect(answer.native, descriptions).to.be.undefined;
+                expect(answer.result).to.contain('Nothing was loaded');
             }
         });
     });

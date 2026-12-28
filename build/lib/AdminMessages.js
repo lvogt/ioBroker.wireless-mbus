@@ -131,21 +131,27 @@ class AdminMessages {
     return { result: reports.map((report) => `${report.manufacturer}: ${report.message}`).join("\n") };
   }
   /**
-   * Hand the editor an example description, for somebody who has nothing to
-   * start from - but never over a description somebody wrote, not even a
-   * broken one: what is in the editor may be half typed.
+   * Put the descriptions the parser ships into the editor, so that they can
+   * be read, changed and extended - but never over a description somebody
+   * wrote, and not at all while the editor holds something that cannot be
+   * read: what is in it may be half typed.
    *
    * @param [message] the descriptions of the open form
    */
-  exampleManufacturerSpecific(message) {
+  loadBuiltInManufacturerSpecific(message) {
     const configured = message && "descriptions" in message ? message.descriptions : this.adapter.config.manufacturerSpecific;
     const { descriptions, error } = (0, import_ManufacturerSpecific.readDescriptions)(configured);
-    if (error || Object.keys(descriptions).length) {
-      return { result: "There is a description already - the example is in the README of the adapter" };
+    if (error) {
+      return { result: `Nothing was loaded, because the descriptions are ${error}` };
+    }
+    const merged = (0, import_ManufacturerSpecific.addBuiltInDescriptions)(descriptions);
+    if (!merged.added.length) {
+      return { result: "Nothing was loaded: every manufacturer the parser describes has a description already" };
     }
     return {
-      native: { manufacturerSpecific: import_ManufacturerSpecific.EXAMPLE_DESCRIPTION },
-      result: "manufacturerSpecificExampleInserted"
+      native: { manufacturerSpecific: JSON.stringify(merged.descriptions, null, 4) },
+      result: "manufacturerSpecificBuiltInLoaded",
+      args: [merged.added.join(", ")]
     };
   }
   /**
@@ -243,8 +249,8 @@ class AdminMessages {
         }));
       case "listWmbusMode":
         return this.listWmbusModeOptions(message && message.deviceType);
-      case "exampleManufacturerSpecific":
-        return this.exampleManufacturerSpecific(message);
+      case "loadBuiltInManufacturerSpecific":
+        return this.loadBuiltInManufacturerSpecific(message);
       case "checkManufacturerSpecific":
         return this.checkManufacturerSpecific(message);
       case "previewManufacturerSpecific":
