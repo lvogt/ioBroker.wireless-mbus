@@ -43,6 +43,16 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
+      # The integration tests install js-controller into the temp directory,
+      # which is on the slow C: drive by default - RUNNER_TEMP is on D:, like
+      # the checkout.
+      - name: Move the temp directory to the faster drive
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
       - uses: ioBroker/testing-action-adapter@v1
         with:
           build: true
