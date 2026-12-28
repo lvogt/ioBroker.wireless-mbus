@@ -3,8 +3,8 @@
 ## An adapter without hardware
 
 ```bash
-npx dev-server setup     # once - the profile lives in .dev-server/, which is gitignored
-npx dev-server watch     # js-controller, the admin UI and the adapter, restarted on every change
+npx @iobroker/dev-server setup     # once - the profile lives in .dev-server/, which is gitignored
+npx @iobroker/dev-server watch     # js-controller, the admin UI and the adapter, restarted on every change
 ```
 
 `dev-server run` starts everything **except** the adapter, which is what you want for admin UI
