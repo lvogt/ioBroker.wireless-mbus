@@ -94,8 +94,7 @@ class DeviceRegistry {
    * @returns what the device object keeps
    */
   nativeOf(deviceId) {
-    var _a, _b;
-    return { dataRecordHeaders: (_b = (_a = this.devices.get(deviceId)) == null ? void 0 : _a.layouts) != null ? _b : [] };
+    return { dataRecordHeaders: this.devices.get(deviceId)?.layouts ?? [] };
   }
 }
 var DeviceRegistry_default = DeviceRegistry;

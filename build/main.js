@@ -219,7 +219,6 @@ class WirelessMbus extends utils.Adapter {
    * keep trying with a growing delay instead.
    */
   async connectReceiver() {
-    var _a;
     const port = typeof this.config.serialPort !== "undefined" ? this.config.serialPort : "/dev/ttyWMBUS";
     const baud = typeof this.config.serialBaudRate !== "undefined" ? parseInt(String(this.config.serialBaudRate)) : 9600;
     const options = this.createOptions(port, baud);
@@ -251,7 +250,7 @@ class WirelessMbus extends utils.Adapter {
         }
       );
       this.log.debug(`Created device of type: ${receiverInfo.name}`);
-      await ((_a = this.receiver) == null ? void 0 : _a.init());
+      await this.receiver?.init();
       await this.setConnected(true);
       this.reconnectDelay = INITIAL_RECONNECT_DELAY;
       this.reconnectAttempts = 0;
@@ -429,13 +428,13 @@ class WirelessMbus extends utils.Adapter {
   }
   async handleParserError(id, data, error) {
     const thrown = error instanceof Error ? error : void 0;
-    const name = (thrown == null ? void 0 : thrown.name) || "UNKNOWN_ERROR";
+    const name = thrown?.name || "UNKNOWN_ERROR";
     const isExpected = EXPECTED_PARSER_ERRORS.includes(name);
     if (isExpected) {
       this.log.debug(`Waiting for a full frame to decode compact telegrams of device ${id} (${name})`);
       return;
     }
-    this.log.debug(`Parser failed to parse telegram from device ${id}: ${name} - ${thrown == null ? void 0 : thrown.message}`);
+    this.log.debug(`Parser failed to parse telegram from device ${id}: ${name} - ${thrown?.message}`);
     const muted = this.config.ignoreUnknownDevices && !this.deviceRegistry.has(id);
     this.blockList.noteFailure(id, muted);
     if (muted) {

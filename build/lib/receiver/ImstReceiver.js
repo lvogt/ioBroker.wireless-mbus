@@ -105,7 +105,6 @@ class ImstReceiver extends import_SerialDevice.default {
     }
   }
   parseRawMessage(messageBuffer) {
-    var _a, _b;
     const hciMessage = new import_HciMessage.default();
     const parseResult = hciMessage.parse(messageBuffer);
     if (parseResult !== true) {
@@ -115,8 +114,8 @@ class ImstReceiver extends import_SerialDevice.default {
       frameType: this.frameType,
       containsCrc: false,
       rawData: this.prefixPayloadWithLength(hciMessage.payload),
-      rssi: (_a = hciMessage.rssi) != null ? _a : -1,
-      ts: hciMessage.hasTimestamp ? (_b = hciMessage.timestamp) != null ? _b : 0 : (/* @__PURE__ */ new Date()).getTime()
+      rssi: hciMessage.rssi ?? -1,
+      ts: hciMessage.hasTimestamp ? hciMessage.timestamp ?? 0 : (/* @__PURE__ */ new Date()).getTime()
     };
   }
   prefixPayloadWithLength(payload) {

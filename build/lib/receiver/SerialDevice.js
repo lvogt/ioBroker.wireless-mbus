@@ -54,11 +54,11 @@ class SerialDevice {
     if (typeof onMessage !== "function") {
       throw new Error('onMessage must be of type "function(data)"');
     }
-    const { serialPortImpl, timers, ...portOptions } = options != null ? options : {};
+    const { serialPortImpl, timers, ...portOptions } = options ?? {};
     this.SerialPortImpl = serialPortImpl || import_serialport.SerialPort;
     this.timers = {
-      setTimeout: typeof (timers == null ? void 0 : timers.setTimeout) === "function" ? timers.setTimeout : globalThis.setTimeout,
-      clearTimeout: typeof (timers == null ? void 0 : timers.clearTimeout) === "function" ? timers.clearTimeout : (handle) => globalThis.clearTimeout(handle)
+      setTimeout: typeof timers?.setTimeout === "function" ? timers.setTimeout : globalThis.setTimeout,
+      clearTimeout: typeof timers?.clearTimeout === "function" ? timers.clearTimeout : (handle) => globalThis.clearTimeout(handle)
     };
     this.options = portOptions;
     this.port = null;
@@ -237,13 +237,12 @@ class SerialDevice {
     }
   }
   dispatchMessages() {
-    var _a;
     let messageBuffer = this.checkAndExtractMessage();
     while (messageBuffer !== null) {
       if (this.isTelegramMessage(messageBuffer)) {
         this.emitMessage(messageBuffer);
       } else if (this.readPromises.length && this.readPromises[0].accepts(messageBuffer)) {
-        (_a = this.readPromises.shift()) == null ? void 0 : _a.deliver(messageBuffer);
+        this.readPromises.shift()?.deliver(messageBuffer);
       } else {
         const hex = Buffer.isBuffer(messageBuffer) ? messageBuffer.toString("hex") : messageBuffer;
         this.log.debug(
